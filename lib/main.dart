@@ -289,7 +289,7 @@ class MainNavigation extends StatefulWidget {
 class MainNavigationState extends State<MainNavigation> {
   int _selectedIndex = 0;
 
-  final String username = "John"; // replace with dynamic value if needed
+  final String username = "Jon"; // replace with dynamic value if needed
 
   final List<Widget> _pages = [
     HomePage(),
@@ -308,26 +308,12 @@ class MainNavigationState extends State<MainNavigation> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'TradingVista',
-              style: GoogleFonts.poppins(
-                fontSize: 22,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-            SizedBox(height: 4),
-            Text(
-              'Hey, $username 👋',
-              style: GoogleFonts.poppins(
-                fontSize: 14,
-                fontWeight: FontWeight.w400,
-                color: Colors.white70,
-              ),
-            ),
-          ],
+        title: Text(
+          'Hey, $username 👋',
+          style: GoogleFonts.poppins(
+            fontSize: 20,
+            fontWeight: FontWeight.w600,
+          ),
         ),
       ),
       body: _pages[_selectedIndex],
@@ -355,19 +341,90 @@ class MainNavigationState extends State<MainNavigation> {
 }
 
 // -------------------- HOME PAGE --------------------
-class HomePage extends StatelessWidget {
+
+class HomePage extends StatefulWidget {
+  const HomePage({super.key});
+
+  @override
+  State<HomePage> createState() => _HomePageState();
+}
+
+class _HomePageState extends State<HomePage> {
   final double totalValue = 15234.56;
   final double todaysPL = 213.45;
   final double investedAmount = 13000.00;
 
-  final List<Map<String, dynamic>> watchlist = [
+  final List<Map<String, dynamic>> _watchlist = [
     {"name": "Apple", "ticker": "AAPL", "price": 189.21, "change": 1.25},
     {"name": "Tesla", "ticker": "TSLA", "price": 712.34, "change": -2.13},
     {"name": "Amazon", "ticker": "AMZN", "price": 128.95, "change": 0.76},
     {"name": "Google", "ticker": "GOOGL", "price": 2741.96, "change": -1.58},
   ];
 
-  HomePage({super.key});
+  final TextEditingController _nameCtrl = TextEditingController();
+  final TextEditingController _tickerCtrl = TextEditingController();
+
+  @override
+  void dispose() {
+    _nameCtrl.dispose();
+    _tickerCtrl.dispose();
+    super.dispose();
+  }
+
+  void _showAddStockDialog() {
+    _nameCtrl.clear();
+    _tickerCtrl.clear();
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: const Color(0xFF1E1E2E),
+        title: Text('Add to Watchlist', style: GoogleFonts.poppins(fontWeight: FontWeight.w600)),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: _nameCtrl,
+              decoration: const InputDecoration(labelText: 'Stock Name'),
+            ),
+            TextField(
+              controller: _tickerCtrl,
+              decoration: const InputDecoration(labelText: 'Ticker (e.g., AAPL)'),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () {
+              final name = _nameCtrl.text.trim();
+              final ticker = _tickerCtrl.text.trim().toUpperCase();
+              if (name.isNotEmpty && ticker.isNotEmpty) {
+                setState(() {
+                  _watchlist.add({
+                    "name": name,
+                    "ticker": ticker,
+                    "price": 0.00,
+                    "change": 0.00,
+                  });
+                });
+                Navigator.of(ctx).pop();
+              }
+            },
+            child: const Text('Add'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _removeFromWatchlist(int index) {
+    setState(() {
+      _watchlist.removeAt(index);
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -377,18 +434,83 @@ class HomePage extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           _buildPortfolioCard(),
-          SizedBox(height: 24),
+          const SizedBox(height: 24),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                "Watchlist",
+                style: GoogleFonts.poppins(fontSize: 18, fontWeight: FontWeight.w600),
+              ),
+              IconButton(
+                tooltip: 'Add stock',
+                onPressed: _showAddStockDialog,
+                icon: const Icon(Icons.add),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Column(
+            children: List.generate(_watchlist.length, (i) => _buildWatchlistTile(_watchlist[i], i)),
+          ),
+          const SizedBox(height: 24),
           Text(
-            "Watchlist",
-            style: GoogleFonts.poppins(
-              fontSize: 18,
-              fontWeight: FontWeight.w600,
+            "Profitable Stocks",
+            style: GoogleFonts.poppins(fontSize: 18, fontWeight: FontWeight.w600),
+          ),
+          const SizedBox(height: 12),
+          SizedBox(
+            height: 120,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              itemCount: _profitableStocks.length,
+              separatorBuilder: (_, __) => const SizedBox(width: 12),
+              itemBuilder: (context, i) => _buildProfitableStockCard(_profitableStocks[i]),
             ),
           ),
-          SizedBox(height: 12),
-          Column(
-            children:
-                watchlist.map((stock) => _buildWatchlistTile(stock)).toList(),
+        ],
+      ),
+    );
+  }
+
+  final List<Map<String, dynamic>> _profitableStocks = [
+    {"ticker": "NVDA", "name": "NVIDIA", "price": 112.34, "change": 3.85},
+    {"ticker": "META", "name": "Meta", "price": 482.10, "change": 2.12},
+    {"ticker": "AAPL", "name": "Apple", "price": 189.21, "change": 1.25},
+    {"ticker": "MSFT", "name": "Microsoft", "price": 428.05, "change": 1.02},
+    {"ticker": "NFLX", "name": "Netflix", "price": 640.22, "change": 2.91},
+  ];
+
+  Widget _buildProfitableStockCard(Map<String, dynamic> s) {
+    final bool isUp = (s["change"] ?? 0) >= 0;
+    return Container(
+      width: 180,
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: const Color(0xFF2A2A3D),
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(s["ticker"], style: GoogleFonts.poppins(fontSize: 12, color: Colors.white70)),
+          const SizedBox(height: 4),
+          Text(s["name"], style: GoogleFonts.poppins(fontSize: 14, fontWeight: FontWeight.w600)),
+          const Spacer(),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text("\$${(s["price"] ?? 0).toStringAsFixed(2)}",
+                  style: GoogleFonts.poppins(fontSize: 14, fontWeight: FontWeight.w500)),
+              Text(
+                "${isUp ? "+" : ""}${(s["change"] ?? 0).toStringAsFixed(2)}%",
+                style: GoogleFonts.poppins(
+                  fontSize: 12,
+                  color: isUp ? Colors.greenAccent : Colors.redAccent,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
           ),
         ],
       ),
@@ -405,55 +527,32 @@ class HomePage extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              "Portfolio Summary",
-              style: GoogleFonts.poppins(
-                fontSize: 16,
-                fontWeight: FontWeight.w600,
-                color: Colors.white,
-              ),
+            Text("Portfolio Summary",
+              style: GoogleFonts.poppins(fontSize: 16, fontWeight: FontWeight.w600, color: Colors.white),
             ),
-            SizedBox(height: 16),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text("Total Value", style: _labelStyle()),
-                Text(
-                  "\$${totalValue.toStringAsFixed(2)}",
-                  style: _valueStyle(),
-                ),
-              ],
-            ),
-            SizedBox(height: 10),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text("Today's P&L", style: _labelStyle()),
-                Text(
-                  "+\$${todaysPL.toStringAsFixed(2)}",
-                  style: _valueStyle(color: Colors.greenAccent),
-                ),
-              ],
-            ),
-            SizedBox(height: 10),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text("Invested Amount", style: _labelStyle()),
-                Text(
-                  "\$${investedAmount.toStringAsFixed(2)}",
-                  style: _valueStyle(),
-                ),
-              ],
-            ),
+            const SizedBox(height: 16),
+            Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+              Text("Total Value", style: _labelStyle()),
+              Text("\$${totalValue.toStringAsFixed(2)}", style: _valueStyle()),
+            ]),
+            const SizedBox(height: 10),
+            Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+              Text("Today's P&L", style: _labelStyle()),
+              Text("+\$${todaysPL.toStringAsFixed(2)}", style: _valueStyle(color: Colors.greenAccent)),
+            ]),
+            const SizedBox(height: 10),
+            Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+              Text("Invested Amount", style: _labelStyle()),
+              Text("\$${investedAmount.toStringAsFixed(2)}", style: _valueStyle()),
+            ]),
           ],
         ),
       ),
     );
   }
 
-  Widget _buildWatchlistTile(Map<String, dynamic> stock) {
-    bool isUp = stock["change"] >= 0;
+  Widget _buildWatchlistTile(Map<String, dynamic> stock, int index) {
+    final bool isUp = (stock["change"] ?? 0) >= 0;
     return Container(
       margin: const EdgeInsets.symmetric(vertical: 6),
       padding: const EdgeInsets.all(14),
@@ -463,67 +562,45 @@ class HomePage extends StatelessWidget {
       ),
       child: Row(
         children: [
-          CircleAvatar(
-            backgroundColor: isUp ? Colors.green : Colors.red,
-            radius: 6,
-          ),
-          SizedBox(width: 12),
+          CircleAvatar(backgroundColor: isUp ? Colors.green : Colors.red, radius: 6),
+          const SizedBox(width: 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  stock["name"],
-                  style: GoogleFonts.poppins(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-                Text(
-                  stock["ticker"],
-                  style: GoogleFonts.poppins(
-                    fontSize: 12,
-                    color: Colors.white54,
-                  ),
-                ),
+                Text(stock["name"], style: GoogleFonts.poppins(fontSize: 14, fontWeight: FontWeight.w500)),
+                Text(stock["ticker"], style: GoogleFonts.poppins(fontSize: 12, color: Colors.white54)),
               ],
             ),
           ),
           Column(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
+              Text("\$${(stock["price"] ?? 0).toStringAsFixed(2)}", style: GoogleFonts.poppins(fontSize: 14, fontWeight: FontWeight.w500)),
               Text(
-                "\$${stock["price"].toStringAsFixed(2)}",
-                style: GoogleFonts.poppins(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w500,
-                ),
-              ),
-              Text(
-                "${isUp ? "+" : ""}${stock["change"].toStringAsFixed(2)}%",
-                style: GoogleFonts.poppins(
-                  fontSize: 12,
-                  color: isUp ? Colors.greenAccent : Colors.redAccent,
-                ),
+                "${isUp ? "+" : ""}${(stock["change"] ?? 0).toStringAsFixed(2)}%",
+                style: GoogleFonts.poppins(fontSize: 12, color: isUp ? Colors.greenAccent : Colors.redAccent),
               ),
             ],
+          ),
+          const SizedBox(width: 8),
+          IconButton(
+            tooltip: 'Remove',
+            onPressed: () => _removeFromWatchlist(index),
+            icon: const Icon(Icons.delete_outline, color: Colors.white70),
           ),
         ],
       ),
     );
   }
 
-  TextStyle _labelStyle() {
-    return GoogleFonts.poppins(fontSize: 14, color: Colors.white70);
-  }
+  TextStyle _labelStyle() => GoogleFonts.poppins(fontSize: 14, color: Colors.white70);
 
-  TextStyle _valueStyle({Color color = Colors.white}) {
-    return GoogleFonts.poppins(
-      fontSize: 14,
-      fontWeight: FontWeight.w500,
-      color: color,
-    );
-  }
+  TextStyle _valueStyle({Color color = Colors.white}) => GoogleFonts.poppins(
+        fontSize: 14,
+        fontWeight: FontWeight.w500,
+        color: color,
+      );
 }
 
 // class TradingBotPage extends StatelessWidget {

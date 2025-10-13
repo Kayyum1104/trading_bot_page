@@ -130,7 +130,7 @@ class _TradingBotPageState extends State<TradingBotPage> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          mainAxisAlignment: MainAxisAlignment.start,
           children: [
             Text(
               'Active Bots',
@@ -138,18 +138,6 @@ class _TradingBotPageState extends State<TradingBotPage> {
                 fontSize: 18,
                 fontWeight: FontWeight.w600,
                 color: Colors.white,
-              ),
-            ),
-            ElevatedButton.icon(
-              onPressed: () {},
-              icon: Icon(Icons.add, size: 16),
-              label: Text('Create Bot'),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: Color(0xFF4A90E2),
-                foregroundColor: Colors.white,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(8),
-                ),
               ),
             ),
           ],
@@ -196,20 +184,18 @@ class _TradingBotPageState extends State<TradingBotPage> {
                   Container(
                     padding: EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                     decoration: BoxDecoration(
-                      color:
-                          bot['status'] == 'active'
-                              ? Color(0xFF4CAF50).withOpacity(0.2)
-                              : Color(0xFFFFC107).withOpacity(0.2),
+                      color: bot['status'] == 'active'
+                          ? Color(0xFF4CAF50).withOpacity(0.2)
+                          : Color(0xFFFFC107).withOpacity(0.2),
                       borderRadius: BorderRadius.circular(12),
                     ),
                     child: Text(
                       bot['status'],
                       style: TextStyle(
                         fontSize: 12,
-                        color:
-                            bot['status'] == 'active'
-                                ? Color(0xFF4CAF50)
-                                : Color(0xFFFFC107),
+                        color: bot['status'] == 'active'
+                            ? Color(0xFF4CAF50)
+                            : Color(0xFFFFC107),
                       ),
                     ),
                   ),
@@ -530,7 +516,7 @@ class _TradingBotPageState extends State<TradingBotPage> {
           physics: NeverScrollableScrollPhysics(),
           gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
             crossAxisCount: 2,
-            childAspectRatio: 2.1, // Moderate increase from 2.4 to 2.1
+            childAspectRatio: 2.1,
             crossAxisSpacing: 12,
             mainAxisSpacing: 12,
           ),
@@ -538,7 +524,7 @@ class _TradingBotPageState extends State<TradingBotPage> {
           itemBuilder: (context, index) {
             var stat = stats[index];
             return Container(
-              padding: EdgeInsets.all(12), // Moderate padding
+              padding: EdgeInsets.all(12),
               decoration: BoxDecoration(
                 color: Color(0xFF2D2D3A),
                 borderRadius: BorderRadius.circular(12),
@@ -550,16 +536,16 @@ class _TradingBotPageState extends State<TradingBotPage> {
                   Text(
                     stat['value'],
                     style: TextStyle(
-                      fontSize: 20, // Moderate size increase from 18 to 20
+                      fontSize: 20,
                       fontWeight: FontWeight.bold,
                       color: stat['color'],
                     ),
                   ),
-                  SizedBox(height: 3), // Small increase from 1 to 3
+                  SizedBox(height: 3),
                   Text(
                     stat['label'],
                     style: TextStyle(
-                      fontSize: 11, // Small increase from 10 to 11
+                      fontSize: 11,
                       color: Colors.grey[400],
                     ),
                     textAlign: TextAlign.center,
@@ -571,7 +557,7 @@ class _TradingBotPageState extends State<TradingBotPage> {
             );
           },
         ),
-        SizedBox(height: 20), // Moderate bottom padding
+        SizedBox(height: 20),
       ],
     );
   }
