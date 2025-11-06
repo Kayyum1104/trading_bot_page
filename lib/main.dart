@@ -4,12 +4,129 @@ import 'otp_verification_page.dart';
 import 'taxes_page.dart';
 import 'investpage.dart';
 import 'trading_bot_page.dart';
+import 'dart:async';
+import 'dart:convert';
+import 'package:http/http.dart' as http;
+import 'dart:developer' as developer;
 
 void main() {
   runApp(TradingApp());
 }
-// Import your main navigation screen
 
+// ==================== STOCK MODELS & API ====================
+class Stock {
+  final String symbol;
+  final String company;
+  final double open;
+  final double close;
+  final double percentChange;
+  final String lastUpdated;
+
+  Stock({
+    required this.symbol,
+    required this.company,
+    required this.open,
+    required this.close,
+    required this.percentChange,
+    required this.lastUpdated,
+  });
+
+  factory Stock.fromJson(Map<String, dynamic> json) {
+    return Stock(
+      symbol: json['Symbol'] ?? '',
+      company: json['Company'] ?? '',
+      open: (json['Open'] ?? 0).toDouble(),
+      close: (json['Close'] ?? 0).toDouble(),
+      percentChange: (json['PercentChange'] ?? 0).toDouble(),
+      lastUpdated: json['LastUpdated'] ?? '',
+    );
+  }
+}
+
+class StockApiService {
+  // Auto-detects platform and uses correct URL
+  static const String baseUrl = 'http://localhost:5000'; // Works for Chrome, iOS Simulator
+  // For Android Emulator: change to 'http://10.0.2.2:5000'
+  // For Physical Device: change to 'http://YOUR_PC_IP:5000'
+
+  static Future<List<Stock>> fetchAllStocks({int limit = 1000}) async {
+    try {
+      final url = '$baseUrl/stocks?limit=$limit&order=PercentChange';
+      developer.log('Fetching from: $url');
+      
+      final response = await http.get(
+        Uri.parse(url),
+      ).timeout(const Duration(seconds: 10));
+
+      developer.log('Response status: ${response.statusCode}');
+      developer.log('Response body: ${response.body}');
+
+      if (response.statusCode == 200) {
+        final List<dynamic> data = jsonDecode(response.body);
+        developer.log('Parsed ${data.length} stocks');
+        return data.map((json) => Stock.fromJson(json)).toList();
+      } else {
+        throw Exception('Failed to load stocks: ${response.statusCode}');
+      }
+    } catch (e) {
+      developer.log('Error fetching stocks: $e');
+      throw Exception('Error: $e');
+    }
+  }
+
+  static Future<List<Stock>> refreshStocksFromYfinance() async {
+    try {
+      final url = '$baseUrl/refresh';
+      developer.log('🔄 Triggering yfinance refresh from: $url');
+      
+      final response = await http.post(
+        Uri.parse(url),
+        headers: {'Content-Type': 'application/json'},
+      ).timeout(const Duration(seconds: 130)); // 2+ minutes for yfinance
+
+      developer.log('Response status: ${response.statusCode}');
+      developer.log('Response body: ${response.body}');
+
+      if (response.statusCode == 200) {
+        final jsonData = jsonDecode(response.body);
+        final List<dynamic> data = jsonData['data'] ?? [];
+        developer.log('✅ Refresh successful - Parsed ${data.length} stocks');
+        return data.map((json) => Stock.fromJson(json)).toList();
+      } else {
+        throw Exception('Refresh failed: ${response.statusCode}');
+      }
+    } catch (e) {
+      developer.log('❌ Error refreshing stocks: $e');
+      throw Exception('Error: $e');
+    }
+  }
+
+  static Future<Stock?> fetchStock(String symbol) async {
+    try {
+      final url = '$baseUrl/stocks/$symbol';
+      developer.log('Fetching stock: $url');
+      
+      final response = await http.get(
+        Uri.parse(url),
+      ).timeout(const Duration(seconds: 10));
+
+      developer.log('Response status: ${response.statusCode}');
+      
+      if (response.statusCode == 200) {
+        return Stock.fromJson(jsonDecode(response.body));
+      } else if (response.statusCode == 404) {
+        developer.log('Stock not found: $symbol');
+        return null;
+      }
+      throw Exception('Failed to load stock: ${response.statusCode}');
+    } catch (e) {
+      developer.log('Error fetching stock $symbol: $e');
+      throw Exception('Error: $e');
+    }
+  }
+}
+
+// ==================== AUTH PAGE ====================
 class AuthPage extends StatefulWidget {
   final VoidCallback onAuthenticated;
   const AuthPage({super.key, required this.onAuthenticated});
@@ -44,39 +161,33 @@ class _AuthPageState extends State<AuthPage>
   }
 
   void _handleLogin() {
-    // Navigate to OTP verification page on login
     Navigator.pushReplacement(
       context,
       MaterialPageRoute(
-        builder:
-            (context) => OtpVerificationPage(
-              onVerified: () {
-                // Navigate to MainNavigation page once OTP is verified
-                Navigator.pushReplacement(
-                  context,
-                  MaterialPageRoute(builder: (context) => MainNavigation()),
-                );
-              },
-            ),
+        builder: (context) => OtpVerificationPage(
+          onVerified: () {
+            Navigator.pushReplacement(
+              context,
+              MaterialPageRoute(builder: (context) => MainNavigation()),
+            );
+          },
+        ),
       ),
     );
   }
 
   void _handleSignup() {
-    // Navigate to OTP verification page on signup
     Navigator.pushReplacement(
       context,
       MaterialPageRoute(
-        builder:
-            (context) => OtpVerificationPage(
-              onVerified: () {
-                // Navigate to MainNavigation page once OTP is verified
-                Navigator.pushReplacement(
-                  context,
-                  MaterialPageRoute(builder: (context) => MainNavigation()),
-                );
-              },
-            ),
+        builder: (context) => OtpVerificationPage(
+          onVerified: () {
+            Navigator.pushReplacement(
+              context,
+              MaterialPageRoute(builder: (context) => MainNavigation()),
+            );
+          },
+        ),
       ),
     );
   }
@@ -132,7 +243,7 @@ class _AuthPageState extends State<AuthPage>
               SizedBox(height: 32),
               Center(
                 child: ElevatedButton(
-                  onPressed: _handleLogin, // Navigate to OTP page on login
+                  onPressed: _handleLogin,
                   style: ElevatedButton.styleFrom(
                     backgroundColor: Colors.blueAccent,
                     padding: EdgeInsets.symmetric(horizontal: 50, vertical: 14),
@@ -191,7 +302,7 @@ class _AuthPageState extends State<AuthPage>
               SizedBox(height: 32),
               Center(
                 child: ElevatedButton(
-                  onPressed: _handleSignup, // Navigate to OTP page on signup
+                  onPressed: _handleSignup,
                   style: ElevatedButton.styleFrom(
                     backgroundColor: Colors.blueAccent,
                     padding: EdgeInsets.symmetric(horizontal: 50, vertical: 14),
@@ -247,6 +358,7 @@ class _AuthPageState extends State<AuthPage>
   }
 }
 
+// ==================== TRADING APP ====================
 class TradingApp extends StatefulWidget {
   const TradingApp({super.key});
 
@@ -279,6 +391,7 @@ class _TradingAppState extends State<TradingApp> {
   }
 }
 
+// ==================== MAIN NAVIGATION ====================
 class MainNavigation extends StatefulWidget {
   const MainNavigation({super.key});
 
@@ -289,7 +402,7 @@ class MainNavigation extends StatefulWidget {
 class MainNavigationState extends State<MainNavigation> {
   int _selectedIndex = 0;
 
-  final String username = "Jon"; // replace with dynamic value if needed
+  final String username = "Jon";
 
   final List<Widget> _pages = [
     HomePage(),
@@ -340,8 +453,7 @@ class MainNavigationState extends State<MainNavigation> {
   }
 }
 
-// -------------------- HOME PAGE --------------------
-
+// ==================== HOME PAGE ====================
 class HomePage extends StatefulWidget {
   const HomePage({super.key});
 
@@ -354,41 +466,168 @@ class _HomePageState extends State<HomePage> {
   final double todaysPL = 213.45;
   final double investedAmount = 13000.00;
 
-  final List<Map<String, dynamic>> _watchlist = [
-    {"name": "Apple", "ticker": "AAPL", "price": 189.21, "change": 1.25},
-    {"name": "Tesla", "ticker": "TSLA", "price": 712.34, "change": -2.13},
-    {"name": "Amazon", "ticker": "AMZN", "price": 128.95, "change": 0.76},
-    {"name": "Google", "ticker": "GOOGL", "price": 2741.96, "change": -1.58},
+  // Real-time watchlist
+  List<String> _watchlistSymbols = [
+    'RELIANCE',
+    'TCS',
+    'INFY',
+    'HDFCBANK',
+    'ICICIBANK',
   ];
+
+  List<Stock> _watchlistStocks = [];
+  bool _isLoadingWatchlist = false;
+  bool _isReloading = false;
+  int _secondsUntilNextReload = 0;
+  Timer? _cooldownTimer;
+
+  // Profitable stocks
+  List<Stock> _profitableStocks = [];
+  bool _isLoadingProfitable = false;
 
   final TextEditingController _nameCtrl = TextEditingController();
   final TextEditingController _tickerCtrl = TextEditingController();
 
   @override
+  void initState() {
+    super.initState();
+    _loadWatchlistData();
+    _loadProfitableStocks();
+  }
+
+  @override
   void dispose() {
     _nameCtrl.dispose();
     _tickerCtrl.dispose();
+    _cooldownTimer?.cancel();
     super.dispose();
   }
 
+  Future<void> _loadWatchlistData() async {
+    if (_watchlistSymbols.isEmpty) return;
+
+    setState(() {
+      _isLoadingWatchlist = true;
+    });
+
+    try {
+      final allStocks = await StockApiService.fetchAllStocks();
+      final watchlistData = allStocks
+          .where((stock) => _watchlistSymbols.contains(stock.symbol))
+          .toList();
+
+      setState(() {
+        _watchlistStocks = watchlistData;
+        _isLoadingWatchlist = false;
+      });
+    } catch (e) {
+      setState(() {
+        _isLoadingWatchlist = false;
+      });
+      _showErrorSnackbar('Failed to load watchlist: $e');
+    }
+  }
+
+  Future<void> _loadProfitableStocks() async {
+    setState(() {
+      _isLoadingProfitable = true;
+    });
+
+    try {
+      final allStocks = await StockApiService.fetchAllStocks();
+      final profitable = allStocks
+          .where((stock) => stock.percentChange > 0)
+          .toList()
+        ..sort((a, b) => b.percentChange.compareTo(a.percentChange));
+
+      setState(() {
+        _profitableStocks = profitable.take(5).toList();
+        _isLoadingProfitable = false;
+      });
+    } catch (e) {
+      setState(() {
+        _isLoadingProfitable = false;
+      });
+    }
+  }
+
+  Future<void> _reloadWatchlistData() async {
+    if (_secondsUntilNextReload > 0) {
+      _showErrorSnackbar(
+        'Please wait ${_secondsUntilNextReload}s before reloading',
+      );
+      return;
+    }
+
+    setState(() {
+      _isReloading = true;
+    });
+
+    try {
+      // This now triggers yfinance update + fetches fresh data
+      final allStocks = await StockApiService.refreshStocksFromYfinance();
+      
+      final watchlistData = allStocks
+          .where((stock) => _watchlistSymbols.contains(stock.symbol))
+          .toList();
+
+      final profitable = allStocks
+          .where((stock) => stock.percentChange > 0)
+          .toList()
+        ..sort((a, b) => b.percentChange.compareTo(a.percentChange));
+
+      setState(() {
+        _watchlistStocks = watchlistData;
+        _profitableStocks = profitable.take(5).toList();
+        _isReloading = false;
+      });
+
+      _showSuccessSnackbar('✅ Data refreshed from yfinance!');
+      _startCooldownTimer();
+    } catch (e) {
+      _showErrorSnackbar('Reload failed: $e');
+      developer.log('Reload error: $e');
+    } finally {
+      setState(() {
+        _isReloading = false;
+      });
+    }
+  }
+
+  void _startCooldownTimer() {
+    _cooldownTimer?.cancel();
+    setState(() {
+      _secondsUntilNextReload = 300;
+    });
+
+    _cooldownTimer = Timer.periodic(Duration(seconds: 1), (timer) {
+      setState(() {
+        _secondsUntilNextReload--;
+      });
+
+      if (_secondsUntilNextReload <= 0) {
+        timer.cancel();
+      }
+    });
+  }
+
   void _showAddStockDialog() {
-    _nameCtrl.clear();
     _tickerCtrl.clear();
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
         backgroundColor: const Color(0xFF1E1E2E),
-        title: Text('Add to Watchlist', style: GoogleFonts.poppins(fontWeight: FontWeight.w600)),
+        title: Text(
+          'Add to Watchlist',
+          style: GoogleFonts.poppins(fontWeight: FontWeight.w600),
+        ),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             TextField(
-              controller: _nameCtrl,
-              decoration: const InputDecoration(labelText: 'Stock Name'),
-            ),
-            TextField(
               controller: _tickerCtrl,
-              decoration: const InputDecoration(labelText: 'Ticker (e.g., AAPL)'),
+              decoration: const InputDecoration(labelText: 'Stock Symbol (e.g., RELIANCE)'),
+              textCapitalization: TextCapitalization.characters,
             ),
           ],
         ),
@@ -398,19 +637,22 @@ class _HomePageState extends State<HomePage> {
             child: const Text('Cancel'),
           ),
           ElevatedButton(
-            onPressed: () {
-              final name = _nameCtrl.text.trim();
+            onPressed: () async {
               final ticker = _tickerCtrl.text.trim().toUpperCase();
-              if (name.isNotEmpty && ticker.isNotEmpty) {
-                setState(() {
-                  _watchlist.add({
-                    "name": name,
-                    "ticker": ticker,
-                    "price": 0.00,
-                    "change": 0.00,
+              if (ticker.isNotEmpty) {
+                final stock = await StockApiService.fetchStock(ticker);
+                if (stock != null) {
+                  setState(() {
+                    if (!_watchlistSymbols.contains(ticker)) {
+                      _watchlistSymbols.add(ticker);
+                      _watchlistStocks.add(stock);
+                    }
                   });
-                });
-                Navigator.of(ctx).pop();
+                  Navigator.of(ctx).pop();
+                  _showSuccessSnackbar('$ticker added to watchlist!');
+                } else {
+                  _showErrorSnackbar('Stock not found!');
+                }
               }
             },
             child: const Text('Add'),
@@ -420,10 +662,31 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
-  void _removeFromWatchlist(int index) {
+  void _removeFromWatchlist(String symbol) {
     setState(() {
-      _watchlist.removeAt(index);
+      _watchlistSymbols.removeWhere((s) => s == symbol);
+      _watchlistStocks.removeWhere((stock) => stock.symbol == symbol);
     });
+  }
+
+  void _showErrorSnackbar(String message) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(message),
+        backgroundColor: Colors.redAccent,
+        duration: const Duration(seconds: 3),
+      ),
+    );
+  }
+
+  void _showSuccessSnackbar(String message) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(message),
+        backgroundColor: Colors.greenAccent,
+        duration: const Duration(seconds: 2),
+      ),
+    );
   }
 
   @override
@@ -435,56 +698,222 @@ class _HomePageState extends State<HomePage> {
         children: [
           _buildPortfolioCard(),
           const SizedBox(height: 24),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(
-                "Watchlist",
-                style: GoogleFonts.poppins(fontSize: 18, fontWeight: FontWeight.w600),
-              ),
-              IconButton(
-                tooltip: 'Add stock',
-                onPressed: _showAddStockDialog,
-                icon: const Icon(Icons.add),
-              ),
-            ],
-          ),
+          _buildWatchlistHeader(),
           const SizedBox(height: 12),
-          Column(
-            children: List.generate(_watchlist.length, (i) => _buildWatchlistTile(_watchlist[i], i)),
-          ),
+          _buildWatchlistContent(),
           const SizedBox(height: 24),
           Text(
             "Profitable Stocks",
             style: GoogleFonts.poppins(fontSize: 18, fontWeight: FontWeight.w600),
           ),
           const SizedBox(height: 12),
-          SizedBox(
-            height: 120,
-            child: ListView.separated(
-              scrollDirection: Axis.horizontal,
-              itemCount: _profitableStocks.length,
-              separatorBuilder: (_, __) => const SizedBox(width: 12),
-              itemBuilder: (context, i) => _buildProfitableStockCard(_profitableStocks[i]),
+          _buildProfitableStocksSection(),
+          const SizedBox(height: 24),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildWatchlistHeader() {
+    String reloadButtonText = 'Reload';
+    if (_isReloading) {
+      reloadButtonText = 'Loading...';
+    } else if (_secondsUntilNextReload > 0) {
+      reloadButtonText = '${_secondsUntilNextReload}s';
+    }
+
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        Text(
+          'Watchlist (${_watchlistStocks.length})',
+          style: GoogleFonts.poppins(fontSize: 18, fontWeight: FontWeight.w600),
+        ),
+        Row(
+          children: [
+            ElevatedButton.icon(
+              onPressed: _secondsUntilNextReload > 0 || _isReloading
+                  ? null
+                  : _reloadWatchlistData,
+              icon: _isReloading
+                  ? SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : Icon(Icons.refresh),
+              label: Text(reloadButtonText),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: _secondsUntilNextReload > 0 || _isReloading
+                    ? Colors.grey[700]
+                    : Colors.blueAccent,
+                foregroundColor: Colors.white,
+              ),
             ),
+            const SizedBox(width: 8),
+            IconButton(
+              tooltip: 'Add stock',
+              onPressed: _showAddStockDialog,
+              icon: const Icon(Icons.add),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _buildWatchlistContent() {
+    if (_isLoadingWatchlist) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 40),
+          child: CircularProgressIndicator(),
+        ),
+      );
+    }
+
+    if (_watchlistStocks.isEmpty) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 40),
+          child: Column(
+            children: [
+              Icon(Icons.trending_up, size: 48, color: Colors.white54),
+              const SizedBox(height: 16),
+              Text(
+                'No stocks in watchlist',
+                style: GoogleFonts.poppins(color: Colors.white54),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'Tap + to add your first stock',
+                style: GoogleFonts.poppins(fontSize: 12, color: Colors.white38),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    return Column(
+      children: List.generate(
+        _watchlistStocks.length,
+        (i) => _buildWatchlistTile(_watchlistStocks[i], i),
+      ),
+    );
+  }
+
+  Widget _buildWatchlistTile(Stock stock, int index) {
+    final isUp = stock.percentChange >= 0;
+    return Container(
+      margin: const EdgeInsets.symmetric(vertical: 6),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: const Color(0xFF2A2A3D),
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Row(
+        children: [
+          CircleAvatar(
+            backgroundColor: isUp ? Colors.greenAccent : Colors.redAccent,
+            radius: 6,
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  stock.company,
+                  style: GoogleFonts.poppins(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+                Text(
+                  stock.symbol,
+                  style: GoogleFonts.poppins(fontSize: 12, color: Colors.white54),
+                ),
+              ],
+            ),
+          ),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Text(
+                '₹${stock.close.toStringAsFixed(2)}',
+                style: GoogleFonts.poppins(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+              Text(
+                '${isUp ? '+' : ''}${stock.percentChange.toStringAsFixed(2)}%',
+                style: GoogleFonts.poppins(
+                  fontSize: 12,
+                  color: isUp ? Colors.greenAccent : Colors.redAccent,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(width: 8),
+          IconButton(
+            tooltip: 'Remove',
+            onPressed: () => _removeFromWatchlist(stock.symbol),
+            icon: const Icon(Icons.delete_outline, color: Colors.white70),
           ),
         ],
       ),
     );
   }
 
-  final List<Map<String, dynamic>> _profitableStocks = [
-    {"ticker": "NVDA", "name": "NVIDIA", "price": 112.34, "change": 3.85},
-    {"ticker": "META", "name": "Meta", "price": 482.10, "change": 2.12},
-    {"ticker": "AAPL", "name": "Apple", "price": 189.21, "change": 1.25},
-    {"ticker": "MSFT", "name": "Microsoft", "price": 428.05, "change": 1.02},
-    {"ticker": "NFLX", "name": "Netflix", "price": 640.22, "change": 2.91},
-  ];
+  Widget _buildProfitableStocksSection() {
+    if (_isLoadingProfitable) {
+      return SizedBox(
+        height: 120,
+        child: Center(child: CircularProgressIndicator()),
+      );
+    }
 
-  Widget _buildProfitableStockCard(Map<String, dynamic> s) {
-    final bool isUp = (s["change"] ?? 0) >= 0;
+    if (_profitableStocks.isEmpty) {
+      return SizedBox(
+        height: 120,
+        child: Center(
+          child: Text(
+            'No profitable stocks available',
+            style: GoogleFonts.poppins(color: Colors.white54),
+          ),
+        ),
+      );
+    }
+
+    return SizedBox(
+      height: 120,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        itemCount: _profitableStocks.length,
+        separatorBuilder: (_, __) => const SizedBox(width: 12),
+        itemBuilder: (context, i) => _buildProfitableStockCard(_profitableStocks[i]),
+      ),
+    );
+  }
+
+  Widget _buildProfitableStockCard(Stock stock) {
+    final bool isUp = stock.percentChange >= 0;
+    
+    // Calculate width: base 180, grows only if company name is long (>15 chars)
+    final textLength = stock.company.length;
+    double cardWidth = 180.0; // default width
+    
+    if (textLength > 15) {
+      // Only grow if name is longer than 15 characters
+      cardWidth = 180.0 + ((textLength - 15) * 4.0);
+      cardWidth = cardWidth.clamp(180.0, 280.0); // cap at 280
+    }
+    
     return Container(
-      width: 180,
+      width: cardWidth,
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: const Color(0xFF2A2A3D),
@@ -493,17 +922,30 @@ class _HomePageState extends State<HomePage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(s["ticker"], style: GoogleFonts.poppins(fontSize: 12, color: Colors.white70)),
+          Text(
+            stock.symbol,
+            style: GoogleFonts.poppins(fontSize: 12, color: Colors.white70),
+          ),
           const SizedBox(height: 4),
-          Text(s["name"], style: GoogleFonts.poppins(fontSize: 14, fontWeight: FontWeight.w600)),
+          Text(
+            stock.company,
+            style: GoogleFonts.poppins(
+              fontSize: 14,
+              fontWeight: FontWeight.w600,
+            ),
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+          ),
           const Spacer(),
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text("\$${(s["price"] ?? 0).toStringAsFixed(2)}",
-                  style: GoogleFonts.poppins(fontSize: 14, fontWeight: FontWeight.w500)),
               Text(
-                "${isUp ? "+" : ""}${(s["change"] ?? 0).toStringAsFixed(2)}%",
+                '₹${stock.close.toStringAsFixed(2)}',
+                style: GoogleFonts.poppins(fontSize: 14, fontWeight: FontWeight.w500),
+              ),
+              Text(
+                '${isUp ? '+' : ''}${stock.percentChange.toStringAsFixed(2)}%',
                 style: GoogleFonts.poppins(
                   fontSize: 12,
                   color: isUp ? Colors.greenAccent : Colors.redAccent,
@@ -527,89 +969,54 @@ class _HomePageState extends State<HomePage> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text("Portfolio Summary",
-              style: GoogleFonts.poppins(fontSize: 16, fontWeight: FontWeight.w600, color: Colors.white),
+            Text(
+              'Portfolio Summary',
+              style: GoogleFonts.poppins(
+                fontSize: 16,
+                fontWeight: FontWeight.w600,
+                color: Colors.white,
+              ),
             ),
             const SizedBox(height: 16),
-            Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-              Text("Total Value", style: _labelStyle()),
-              Text("\$${totalValue.toStringAsFixed(2)}", style: _valueStyle()),
-            ]),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text('Total Value', style: _labelStyle()),
+                Text('\$${totalValue.toStringAsFixed(2)}', style: _valueStyle()),
+              ],
+            ),
             const SizedBox(height: 10),
-            Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-              Text("Today's P&L", style: _labelStyle()),
-              Text("+\$${todaysPL.toStringAsFixed(2)}", style: _valueStyle(color: Colors.greenAccent)),
-            ]),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text('Today\'s P&L', style: _labelStyle()),
+                Text(
+                  '+\$${todaysPL.toStringAsFixed(2)}',
+                  style: _valueStyle(color: Colors.greenAccent),
+                ),
+              ],
+            ),
             const SizedBox(height: 10),
-            Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-              Text("Invested Amount", style: _labelStyle()),
-              Text("\$${investedAmount.toStringAsFixed(2)}", style: _valueStyle()),
-            ]),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text('Invested Amount', style: _labelStyle()),
+                Text('\$${investedAmount.toStringAsFixed(2)}', style: _valueStyle()),
+              ],
+            ),
           ],
         ),
       ),
     );
   }
 
-  Widget _buildWatchlistTile(Map<String, dynamic> stock, int index) {
-    final bool isUp = (stock["change"] ?? 0) >= 0;
-    return Container(
-      margin: const EdgeInsets.symmetric(vertical: 6),
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: const Color(0xFF2A2A3D),
-        borderRadius: BorderRadius.circular(16),
-      ),
-      child: Row(
-        children: [
-          CircleAvatar(backgroundColor: isUp ? Colors.green : Colors.red, radius: 6),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(stock["name"], style: GoogleFonts.poppins(fontSize: 14, fontWeight: FontWeight.w500)),
-                Text(stock["ticker"], style: GoogleFonts.poppins(fontSize: 12, color: Colors.white54)),
-              ],
-            ),
-          ),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              Text("\$${(stock["price"] ?? 0).toStringAsFixed(2)}", style: GoogleFonts.poppins(fontSize: 14, fontWeight: FontWeight.w500)),
-              Text(
-                "${isUp ? "+" : ""}${(stock["change"] ?? 0).toStringAsFixed(2)}%",
-                style: GoogleFonts.poppins(fontSize: 12, color: isUp ? Colors.greenAccent : Colors.redAccent),
-              ),
-            ],
-          ),
-          const SizedBox(width: 8),
-          IconButton(
-            tooltip: 'Remove',
-            onPressed: () => _removeFromWatchlist(index),
-            icon: const Icon(Icons.delete_outline, color: Colors.white70),
-          ),
-        ],
-      ),
-    );
-  }
+  TextStyle _labelStyle() =>
+      GoogleFonts.poppins(fontSize: 14, color: Colors.white70);
 
-  TextStyle _labelStyle() => GoogleFonts.poppins(fontSize: 14, color: Colors.white70);
-
-  TextStyle _valueStyle({Color color = Colors.white}) => GoogleFonts.poppins(
+  TextStyle _valueStyle({Color color = Colors.white}) =>
+      GoogleFonts.poppins(
         fontSize: 14,
         fontWeight: FontWeight.w500,
         color: color,
       );
 }
-
-// class TradingBotPage extends StatelessWidget {
-//   const TradingBotPage({super.key});
-
-//   @override
-//   Widget build(BuildContext context) {
-//     return Center(
-//       child: Text('Trading Bot Page', style: GoogleFonts.poppins(fontSize: 20)),
-//     );
-//   }
-// }
