@@ -745,7 +745,7 @@ class _HomePageState extends State<HomePage> {
               label: Text(reloadButtonText),
               style: ElevatedButton.styleFrom(
                 backgroundColor: _secondsUntilNextReload > 0 || _isReloading
-                    ? Colors.grey[700]
+                    ? const Color.fromARGB(255, 11, 10, 10)
                     : Colors.blueAccent,
                 foregroundColor: Colors.white,
               ),
